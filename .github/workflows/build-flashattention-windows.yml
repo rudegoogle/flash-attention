@@ -64,7 +64,6 @@ jobs:
         shell: cmd
         run: |
           @echo off
-          set NVCC_THREADS=1
           if not exist setup2.py exit /b 1
           if not exist WindowsWhlBuilder_cuda_2.bat exit /b 1
           rem Use two Ninja workers instead of five on a 16 GB runner.
@@ -81,6 +80,7 @@ jobs:
           set "INCLUDE=%CCCL_INCLUDE%;%INCLUDE%"
           set "CL=/I"%CCCL_INCLUDE%" %CL%"
           echo Using CCCL include directory "%CCCL_INCLUDE%"
+          set "NVCC_THREADS=1"
           call WindowsWhlBuilder_ci.bat
           if not exist dist\*.whl exit /b 1
           dir dist\*.whl

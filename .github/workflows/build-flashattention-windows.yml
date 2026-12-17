@@ -36,8 +36,8 @@ jobs:
         uses: mjun0812/setup-cuda@v1
         with:
           version: ${{ matrix.toolkit }}
-          method: network
-
+          method: auto
+      
       - name: Install PyTorch and build dependencies
         shell: pwsh
         run: |

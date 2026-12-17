@@ -37,7 +37,24 @@ jobs:
         with:
           version: ${{ matrix.toolkit }}
           method: network
+          
+      - name: Verify CUDA C++ headers
+        shell: pwsh
+        run: |
+          Write-Host "CUDA_PATH=$env:CUDA_PATH"
 
+          $header = Join-Path $env:CUDA_PATH "include\cuda\std\cmath"
+
+          if (Test-Path $header) {
+              Write-Host "CUDA C++ headers found."
+          }
+          else {
+              Write-Host "CUDA C++ headers are missing."
+              Get-ChildItem "$env:CUDA_PATH\include" -ErrorAction SilentlyContinue |
+                  Select-Object -First 30 Name
+              exit 1
+          }
+          
       - name: Install PyTorch and build requirements
         shell: pwsh
         run: |

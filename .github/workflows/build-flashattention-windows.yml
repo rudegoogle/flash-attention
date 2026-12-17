@@ -45,7 +45,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/${{ matrix.index }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m pip install 'setuptools>=49.6.0' packaging wheel psutil ninja
+          python -m pip install 'setuptools>=49.6.0' packaging wheel psutil ninja numpy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -c "import sys,torch; print(sys.version); print(torch.__version__,torch.version.cuda); assert sys.version_info[:2] == (3,14); assert torch.__version__.split('+')[0] == '2.16.0'; assert torch.version.cuda.startswith('${{ matrix.cuda }}')"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

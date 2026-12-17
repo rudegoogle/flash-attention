@@ -1,1 +1,86 @@
+name: Build FlashAttention Windows wheels
 
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Python 3.14 - CUDA ${{ matrix.cuda }}
+    runs-on: windows-2025
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cuda: '13.4'
+            toolkit: '13.4.3'
+            index: 'cu134'
+          - cuda: '13.5'
+            toolkit: '13.5.1'
+            index: 'cu135'
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+
+      - name: Install CUDA toolkit
+        uses: mjun0812/setup-cuda@v1
+        with:
+          version: ${{ matrix.toolkit }}
+          method: network
+
+      - name: Install PyTorch and build requirements
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/${{ matrix.index }}
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install 'setuptools>=49.6.0' packaging wheel psutil ninja
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import sys,torch; print(sys.version); print(torch.__version__,torch.version.cuda); assert sys.version_info[:2] == (3,14); assert torch.__version__.split('+')[0] == '2.16.0'; assert torch.version.cuda.startswith('${{ matrix.cuda }}')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          nvcc --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Locate Visual Studio compiler
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsroot) { throw 'MSVC C++ tools not found' }
+          "VSROOT=$vsroot" >> $env:GITHUB_ENV
+
+      - name: Build wheel using repository batch file
+        shell: cmd
+        run: |
+          @echo off
+          if not exist setup2.py exit /b 1
+          if not exist WindowsWhlBuilder_cuda_2.bat exit /b 1
+          rem The repository batch file sets MAX_JOBS=5 internally.
+          rem Create a CI-only copy with lower parallelism for 16 GB RAM.
+          powershell -NoProfile -Command "(Get-Content 'WindowsWhlBuilder_cuda_2.bat' -Raw).Replace('set MAX_JOBS=5','set MAX_JOBS=2') | Set-Content -Encoding ascii 'WindowsWhlBuilder_ci.bat'"
+          if errorlevel 1 exit /b 1
+          rem Initialize the MSVC x64 environment for nvcc.
+          if not defined VSROOT exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          call WindowsWhlBuilder_ci.bat
+          if not exist dist\*.whl exit /b 1
+          dir dist\*.whl
+
+      - name: Upload wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: flashattention-py314-${{ matrix.index }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 30

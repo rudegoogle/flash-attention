@@ -97,7 +97,7 @@ jobs:
           if not exist setup2.py exit /b 1
           if not exist WindowsWhlBuilder_cuda_2.bat exit /b 1
           rem CI-only copy limits Ninja to one job without changing the repository script.
-          powershell -NoProfile -Command "(Get-Content 'WindowsWhlBuilder_cuda_2.bat' -Raw).Replace('set MAX_JOBS=5','set MAX_JOBS=1') | Set-Content -Encoding ascii 'WindowsWhlBuilder_ci.bat'"
+          powershell -NoProfile -Command "(Get-Content 'WindowsWhlBuilder_cuda_2.bat' -Raw).Replace('set MAX_JOBS=5','set MAX_JOBS=2') | Set-Content -Encoding ascii 'WindowsWhlBuilder_ci.bat'"
           if errorlevel 1 exit /b 1
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat"
           if errorlevel 1 exit /b 1

@@ -12,7 +12,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 360
     env:
-      NVCC_THREADS: "1"
+      NVCC_THREADS: "2"
     strategy:
       fail-fast: false
       matrix:
@@ -93,11 +93,11 @@ jobs:
         shell: cmd
         run: |
           @echo off
-          set "NVCC_THREADS=1"
+          set "NVCC_THREADS=2"
           if not exist setup2.py exit /b 1
           if not exist WindowsWhlBuilder_cuda_2.bat exit /b 1
           rem CI-only copy limits Ninja to one job without changing the repository script.
-          powershell -NoProfile -Command "(Get-Content 'WindowsWhlBuilder_cuda_2.bat' -Raw).Replace('set MAX_JOBS=5','set MAX_JOBS=2') | Set-Content -Encoding ascii 'WindowsWhlBuilder_ci.bat'"
+          powershell -NoProfile -Command "(Get-Content 'WindowsWhlBuilder_cuda_2.bat' -Raw).Replace('set MAX_JOBS=5','set MAX_JOBS=2').Replace('set FLASH_ATTN_CUDA_ARCHS=100;120;121','set FLASH_ATTN_CUDA_ARCHS=120') | Set-Content -Encoding ascii 'WindowsWhlBuilder_ci.bat'"
           if errorlevel 1 exit /b 1
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat"
           if errorlevel 1 exit /b 1

@@ -1,0 +1,112 @@
+name: Build FlashAttention Windows - Torch 2.15 CUDA 13.4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Torch 2.15 - Python 3.14 - CUDA 13.4 - SM120
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env:
+      NVCC_THREADS: '2'
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space on disposable runner
+        shell: pwsh
+        run: |
+          $folders = @(
+            'C:\Android',
+            'C:\Program Files (x86)\Android',
+            'C:\ghcup',
+            'C:\Julia',
+            'C:\Strawberry',
+            'C:\SeleniumWebDrivers',
+            'C:\Program Files\dotnet'
+          )
+          foreach ($folder in $folders) {
+            if (Test-Path -LiteralPath $folder) {
+              Write-Host "Removing $folder"
+              Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction Continue
+            }
+          }
+
+      - name: Configure compiler temporary directory
+        shell: pwsh
+        run: |
+          $tempDir = 'D:\cuda-build-temp'
+          New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+          "TEMP=$tempDir" >> $env:GITHUB_ENV
+          "TMP=$tempDir" >> $env:GITHUB_ENV
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          architecture: x64
+
+      - name: Install CUDA 13.4 toolkit
+        uses: mjun0812/setup-cuda@v1
+        with:
+          version: '13.4.3'
+          method: network
+
+      - name: Install PyTorch 2.15 and build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install 'torch==2.15.0+cu134' --index-url https://download.pytorch.org/whl/cu134
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install 'setuptools>=49.6.0' packaging wheel psutil ninja numpy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c "import sys,torch,numpy; print(sys.version); print(torch.__version__,torch.version.cuda); assert sys.version_info[:2] == (3,14); assert torch.__version__ == '2.15.0+cu134'; assert torch.version.cuda.startswith('13.4')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          nvcc --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Locate Visual Studio C++ tools
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsroot = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsroot) { throw 'MSVC C++ tools not found' }
+          "VSROOT=$vsroot" >> $env:GITHUB_ENV
+
+      - name: Build SM120 wheel using repository batch file
+        shell: cmd
+        run: |
+          @echo off
+          set "NVCC_THREADS=2"
+          if not exist setup2.py exit /b 1
+          if not exist WindowsWhlBuilder_cuda_2.bat exit /b 1
+          rem Make a CI-only copy: preserve the original batch file in the repository.
+          powershell -NoProfile -Command "$s = Get-Content 'WindowsWhlBuilder_cuda_2.bat' -Raw; $s = $s.Replace('set MAX_JOBS=5','set MAX_JOBS=2').Replace('set FLASH_ATTN_CUDA_ARCHS=100;120;121','set FLASH_ATTN_CUDA_ARCHS=120'); Set-Content -Path 'WindowsWhlBuilder_ci.bat' -Value $s -Encoding ascii"
+          if errorlevel 1 exit /b 1
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat"
+          if errorlevel 1 exit /b 1
+          set "CCCL_INCLUDE=%CUDA_PATH%\include\cccl"
+          if not exist "%CCCL_INCLUDE%\cuda\std\cmath" (
+            echo ERROR: CUDA CCCL header missing at "%CCCL_INCLUDE%"
+            exit /b 1
+          )
+          set "INCLUDE=%CCCL_INCLUDE%;%INCLUDE%"
+          set "CL=/I"%CCCL_INCLUDE%" %CL%"
+          echo MAX_JOBS=2 NVCC_THREADS=%NVCC_THREADS% CUDA_ARCH=120
+          call WindowsWhlBuilder_ci.bat
+          if not exist dist\*.whl exit /b 1
+          dir dist\*.whl
+
+      - name: Upload PyTorch 2.15 CUDA 13.4 wheels
+        uses: actions/upload-artifact@v4
+        with:
+          name: flashattention-torch215-py314-cu134-sm120
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 30

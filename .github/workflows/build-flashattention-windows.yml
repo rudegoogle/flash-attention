@@ -108,7 +108,7 @@ jobs:
           )
           set "INCLUDE=%CCCL_INCLUDE%;%INCLUDE%"
           set "CL=/I"%CCCL_INCLUDE%" %CL%"
-          echo MAX_JOBS=1 NVCC_THREADS=%NVCC_THREADS%
+          echo MAX_JOBS=2 NVCC_THREADS=%NVCC_THREADS% CUDA_ARCH=120
           call WindowsWhlBuilder_ci.bat
           if not exist dist\*.whl exit /b 1
           dir dist\*.whl

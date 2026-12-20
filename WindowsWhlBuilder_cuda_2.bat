@@ -7,6 +7,17 @@ rem Optional args (repeatable): FORCE_CXX11_ABI TRUE|FALSE   CUDA_ARCH 80;89;90;
 rem For torch 2.11+cu130, ensure that python has torch.version.cuda major 13 (rename step uses it).
 rem =============================================================================
 setlocal enabledelayedexpansion
+rem cl.exe writes its /showIncludes notes in the console's own code page, using
+rem the installed MSVC UI language. Keep the user's code page when it can render
+rem them (the Japanese MSVC UI on CP932, any UI on UTF-8); otherwise build under
+rem UTF-8 and restore the original page at the end.
+for /f "tokens=2 delims=:" %%c in ('chcp') do set "_prev_cp=%%c"
+set "_prev_cp=%_prev_cp: =%"
+set "_cp_switched="
+if not "%_prev_cp%"=="65001" if not "%_prev_cp%"=="932" (
+    chcp 65001 >nul
+    set "_cp_switched=1"
+)
 
 set MAX_JOBS=5
 
@@ -65,6 +76,12 @@ rem (setup.py get_wheel_url uses cu{major} for 13+; this rename uses full cuda r
 rem such as cu124torch2.11.0cxx11abiFALSE or cu130torch2.11.0cxx11abiFALSE
 for /f "delims=" %%i in ('python -c "import sys; from packaging.version import parse; import torch; python_version = f'cp{sys.version_info.major}{sys.version_info.minor}'; cxx11_abi=str(torch._C._GLIBCXX_USE_CXX11_ABI).upper(); torch_cuda_version = parse(torch.version.cuda); cuda_version = \"\".join(map(str, torch_cuda_version.release)); torch_version_raw = parse(torch.__version__); torch_version = \".\".join(map(str, torch_version_raw.release)); wheel_filename = f'cu{cuda_version}torch{torch_version}cxx11abi{cxx11_abi}'; print(wheel_filename);"') do set wheel_filename=%%i
 
+rem An empty wheel_filename (the python probe failed) must not produce a
+rem '+.blackwell' wheel name, which pip rejects as an invalid version.
+if not defined wheel_filename (
+    echo ERROR: could not determine the wheel tag ^(python probe failed^); leaving the wheel name unchanged 1>&2
+    goto :buildFinalize
+)
 set tmpname=%wheel_filename%.blackwell
 
 
@@ -91,5 +108,6 @@ for %%i in (%dist_dir%\*.whl) do (
     rem continue
 )
 
+if defined _cp_switched chcp %_prev_cp% >nul
 goto :buildFinalize
 :end
